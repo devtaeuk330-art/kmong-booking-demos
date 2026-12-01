@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#3b5bdb" />
+<meta name="robots" content="noindex, nofollow" />
+<title>예약하기 | 모먼트 네일 스튜디오</title>
+<meta name="description" content="연남동 네일 스튜디오 모먼트. 시술과 시간을 고르고 30초 만에 예약하세요. (가상 브랜드 데모 페이지)" />
+<!--
+  ════════════════════════════════════════════════════════════════════
+  모먼트 네일 스튜디오 · 시간 예약형 템플릿 (타입 A)
+  ════════════════════════════════════════════════════════════════════
+  · 이 파일 하나로 모바일 예약 페이지가 완성됩니다. 외부 라이브러리 없음.
+  · 가상 브랜드 데모입니다. 실제 상호·고객 개인정보는 들어 있지 않습니다.
+  · 실제 접수 연결 방법 (3단계)
+      1) google-apps-script/Code.gs 를 구글시트에 붙여 웹앱으로 배포
+      2) 아래 <script> 맨 위 CONFIG.APPS_SCRIPT_URL 에 배포 URL(.../exec) 입력
+      3) 저장 후 새로고침 → 상단 안내가 '실시간 접수 중'으로 바뀝니다
+  · URL을 비워두면 '가상 데모 모드'로 동작합니다. 클릭·완료 화면까지 그대로
+    시연되지만 신청 내용은 어디에도 저장되지 않습니다.
+  · 이미 예약된 시간(회색 마감)은
+      - 데모 모드: 아래 DEMO_BOOKED 값으로 흉내
+      - 연결 모드: Apps Script doGet(JSONP)으로 실제 예약 목록을 받아 표시 (PREMIUM)
+  ════════════════════════════════════════════════════════════════════
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  :root{
+    --brand:#3b5bdb; --brand-2:#7d95f5; --brand-deep:#26388f; --brand-soft:#eef2ff;
+    --ink:#131a2a; --ink2:#4d576b; --ink3:#8992a4;
+    --line:#e6e9f2; --line2:#f1f3f9; --card:#fff;
+    --ok:#0e9f6e; --danger:#d8453c;
+    --r-lg:22px; --r-md:16px; --r-sm:11px;
+    --sh:0 10px 30px rgba(21,31,66,.07);
+  }
+  html,body{margin:0;padding:0}
+  body{
+    font-family:'Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',system-ui,sans-serif;
+    color:var(--ink);font-size:15px;line-height:1.55;letter-spacing:-.01em;
+    word-break:keep-all;overflow-wrap:break-word;
+    background:
+      radial-gradient(760px 420px at 50% -6%, #e6ecff 0%, rgba(230,236,255,0) 62%),
+      linear-gradient(180deg,#f7f8fc 0%, #eef1f7 100%);
+    background-attachment:fixed;min-height:100vh;
+    -webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;
+  }
+  button{font:inherit;color:inherit;cursor:pointer}
+  a{color:inherit;text-decoration:none}
+  .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+  /* ── 상단 데모 안내 ─────────────────────────────── */
+  .demo-bar{
+    display:flex;align-items:center;gap:7px;
+    padding:8px 16px;font-size:11.5px;line-height:1.4;font-weight:500;
+    color:#5b4a12;background:#fff6d9;border-bottom:1px solid #f3e3b0;
+  }
+  .demo-bar b{font-weight:700}
+  .demo-bar .demo-dot{flex:0 0 6px;width:6px;height:6px;border-radius:50%;background:#e0a800;box-shadow:0 0 0 3px rgba(224,168,0,.18)}
+  .demo-bar.is-live{color:#0a6b4b;background:#e9f9f1;border-bottom-color:#c6eedd}
+  .demo-bar.is-live .demo-dot{background:var(--ok);box-shadow:0 0 0 3px rgba(14,159,110,.16)}
+
+  /* ── 레이아웃 ──────────────────────────────────── */
+  .shell{width:100%;max-width:560px;margin:0 auto;padding:0 0 132px}
+  @media (min-width:720px){
+    .shell{margin:28px auto 32px;background:rgba(255,255,255,.72);border:1px solid rgba(255,255,255,.9);
+      border-radius:34px;box-shadow:0 30px 80px rgba(20,30,70,.12);overflow:hidden;padding-bottom:126px;
+      -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  }
+
+  /* ── 브랜드 헤더 ───────────────────────────────── */
+  .topbar{display:flex;align-items:center;gap:11px;padding:16px 20px 12px}
+  .mark{
+    flex:0 0 42px;width:42px;height:42px;border-radius:14px;display:grid;place-items:center;
+    background:linear-gradient(140deg,var(--brand) 0%,var(--brand-2) 100%);
+    color:#fff;font-weight:800;font-size:17px;letter-spacing:0;
+    box-shadow:0 8px 18px rgba(59,91,219,.28);
+  }
+  .brand-txt{min-width:0}
+  .brand-name{margin:0;font-size:15px;font-weight:700;letter-spacing:-.02em}
+  .brand-sub{margin:1px 0 0;font-size:12px;color:var(--ink3)}
+  .chip-demo{
+    margin-left:auto;flex:0 0 auto;font-size:10.5px;font-weight:700;letter-spacing:.02em;
+    color:#8a6d0b;background:#fff7dd;border:1px solid #f3e3a8;border-radius:999px;padding:4px 9px
+  }
+
+  /* ── 히어로 ────────────────────────────────────── */
+  .hero{position:relative;overflow:hidden;margin:4px 16px 0;border-radius:var(--r-lg);padding:24px 22px 22px;
+    color:#fff;background:linear-gradient(135deg,#3f5fe0 0%, #5b79f0 55%, #8aa2ff 100%);
+    box-shadow:0 16px 34px rgba(59,91,219,.26)}
+  .hero::after{content:'';position:absolute;right:-46px;top:-52px;width:200px;height:200px;border-radius:50%;
+    background:radial-gradient(circle at 32% 32%, rgba(255,255,255,.55), rgba(255,255,255,0) 70%);pointer-events:none}
+  .hero::before{content:'';position:absolute;left:-30px;bottom:-70px;width:160px;height:160px;border-radius:50%;
+    border:1px solid rgba(255,255,255,.22);pointer-events:none}
+  .hero-kicker{position:relative;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;
+    color:#eaf0ff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:5px 10px}
+  .hero h1{position:relative;margin:14px 0 6px;font-size:25px;line-height:1.32;font-weight:800;letter-spacing:-.035em}
+  .hero h1 em{font-style:normal;color:#ffe9a8}
+  .hero p{position:relative;margin:0;font-size:12.5px;color:#e6ecff}
+  .hero-tags{position:relative;display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+  .hero-tags span{font-size:11px;color:#f2f5ff;background:rgba(255,255,255,.14);border-radius:8px;padding:4px 8px}
+
+  /* ── 카드 / 단계 ───────────────────────────────── */
+  .card{margin:12px 16px 0;background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);
+    padding:18px 16px 16px;box-shadow:var(--sh)}
+  .card-head{display:flex;align-items:center;gap:9px;margin-bottom:14px}
+  .step{flex:0 0 auto;display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 7px;border-radius:8px;
+    background:var(--brand-soft);color:var(--brand);font-size:11.5px;font-weight:800;letter-spacing:.02em}
+  .card-head h2{margin:0;font-size:15px;font-weight:700;letter-spacing:-.02em}
+  .hint{margin-left:auto;font-size:11.5px;color:var(--ink3);font-weight:500}
+  .hint.is-loading{color:var(--brand)}
+
+  /* ── 시술 선택 ─────────────────────────────────── */
+  .options{display:flex;flex-direction:column;gap:9px}
+  .opt{position:relative;display:flex;align-items:center;gap:12px;padding:13px 14px;border:1.5px solid var(--line);
+    border-radius:var(--r-md);background:#fff;cursor:pointer;transition:border-color .16s,background .16s,box-shadow .16s}
+  .opt:hover{border-color:#c9d3f5}
+  .opt:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px rgba(59,91,219,.14)}
+  .opt input{position:absolute;opacity:0;pointer-events:none}
+  .opt .opt-ico{flex:0 0 40px;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;
+    background:linear-gradient(150deg,#f2f5ff,#e6ecff);color:var(--brand);font-weight:800;font-size:18px;line-height:1}
+  .opt .opt-body{min-width:0;flex:1}
+  .opt .opt-name{display:flex;align-items:center;gap:6px;font-size:14.5px;font-weight:700;letter-spacing:-.02em}
+  .opt .opt-desc{display:block;margin-top:1px;font-size:11.5px;color:var(--ink3)}
+  .opt .opt-price{font-size:13.5px;font-weight:700;white-space:nowrap;color:var(--ink2)}
+  .tag-hot{font-size:10px;font-weight:800;color:#fff;background:#ff6b6b;border-radius:6px;padding:2px 5px;letter-spacing:0}
+  .opt.is-on{border-color:var(--brand);background:#f7f9ff;box-shadow:0 6px 16px rgba(59,91,219,.12)}
+  .opt.is-on .opt-ico{background:linear-gradient(150deg,var(--brand),var(--brand-2));color:#fff}
+  .opt .check{flex:0 0 20px;width:20px;height:20px;border-radius:50%;border:1.5px solid #d5dbe9;display:grid;place-items:center}
+  .opt .check svg{width:11px;height:11px;opacity:0}
+  .opt.is-on .check{background:var(--brand);border-color:var(--brand)}
+  .opt.is-on .check svg{opacity:1}
+
+  /* ── 날짜 ──────────────────────────────────────── */
+  .date-strip{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;margin:0 -2px;scroll-snap-type:x proximity}
+  .date-strip::-webkit-scrollbar{display:none}
+  .day{flex:0 0 62px;scroll-snap-align:start;background:#fff;border:1.5px solid var(--line);border-radius:15px;
+    padding:10px 0 9px;text-align:center;transition:border-color .16s,background .16s,transform .16s}
+  .day .dw{display:block;font-size:10.5px;font-weight:600;color:var(--ink3);letter-spacing:0}
+  .day .dn{display:block;margin-top:2px;font-size:17px;font-weight:800;letter-spacing:-.03em}
+  .day .dsub{display:block;margin-top:1px;font-size:9.5px;color:var(--ink3);font-weight:600}
+  .day.is-on{background:linear-gradient(160deg,var(--brand),#4d6ce8);border-color:var(--brand);color:#fff;
+    box-shadow:0 8px 18px rgba(59,91,219,.26);transform:translateY(-1px)}
+  .day.is-on .dw,.day.is-on .dsub{color:#dbe4ff}
+  .date-note{margin:8px 2px 0;font-size:11.5px;color:var(--ink3)}
+
+  /* ── 시간 ──────────────────────────────────────── */
+  .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .slot{position:relative;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:11px 0 10px;
+    font-size:13.5px;font-weight:700;letter-spacing:-.01em;transition:all .15s;display:grid;place-items:center}
+  .slot .st{display:block;font-size:9px;font-weight:700;color:var(--ink3);margin-top:1px;letter-spacing:0}
+  .slot:not(:disabled):hover{border-color:#c9d3f5}
+  .slot.is-on{background:linear-gradient(160deg,var(--brand),#4d6ce8);border-color:var(--brand);color:#fff;
+    box-shadow:0 8px 18px rgba(59,91,219,.24)}
+  .slot.is-on .st{color:#dbe4ff}
+  .slot:disabled{cursor:not-allowed;color:#b3b9c7;background:
+    repeating-linear-gradient(135deg,#fbfbfd 0 6px,#f5f6fa 6px 12px);border-color:#eceef5}
+  .slot:disabled .st{color:#c02f27;font-weight:700}
+  .legend{display:flex;align-items:center;gap:6px;margin:11px 2px 0;font-size:11.5px;color:var(--ink3)}
+  .legend i{width:11px;height:11px;border-radius:4px;border:1px solid #e3e6f0;
+    background:repeating-linear-gradient(135deg,#fbfbfd 0 4px,#f5f6fa 4px 8px);display:block}
+
+  /* ── 입력 ──────────────────────────────────────── */
+  .field{margin-top:13px}
+  .field:first-of-type{margin-top:0}
+  .field label{display:block;margin-bottom:6px;font-size:12.5px;font-weight:700;color:var(--ink2)}
+  .field label .req{color:var(--danger);margin-left:1px}
+  .field label .optional{color:var(--ink3);font-weight:500;margin-left:4px;font-size:11.5px}
+  .input,textarea{width:100%;border:1.5px solid var(--line);border-radius:var(--r-sm);background:#fff;
+    padding:12px 13px;font:inherit;font-size:14.5px;color:var(--ink);transition:border-color .15s,box-shadow .15s}
+  .input::placeholder,textarea::placeholder{color:#b6bcc9;font-size:13.5px}
+  .input:focus,textarea:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(59,91,219,.13)}
+  textarea{resize:vertical;min-height:82px;line-height:1.5}
+  .input.is-bad,textarea.is-bad{border-color:var(--danger);background:#fffafa}
+  .err{margin:5px 2px 0;font-size:11.5px;font-weight:600;color:var(--danger);min-height:0}
+  .err:empty{display:none}
+
+  /* ── 동의 ──────────────────────────────────────── */
+  .consent-box{margin:12px 16px 0;background:#fff;border:1px solid var(--line);border-radius:var(--r-lg);
+    padding:16px;box-shadow:var(--sh)}
+  .consent{display:flex;align-items:flex-start;gap:10px;cursor:pointer}
+  .consent input{position:absolute;opacity:0;width:0;height:0}
+  .consent .box{flex:0 0 20px;width:20px;height:20px;margin-top:1px;border-radius:6px;border:1.5px solid #d3d9e6;
+    background:#fff;display:grid;place-items:center;transition:all .15s}
+  .consent .box svg{width:12px;height:12px;opacity:0}
+  .consent input:checked+.box{background:var(--brand);border-color:var(--brand)}
+  .consent input:checked+.box svg{opacity:1}
+  .consent input:focus-visible+.box{box-shadow:0 0 0 3px rgba(59,91,219,.2)}
+  .consent .c-text{font-size:12.5px;line-height:1.5;color:var(--ink2);font-weight:600}
+  .consent .c-text b{color:var(--brand);font-weight:800}
+  .privacy{margin:10px 0 0 30px;font-size:11.5px;color:var(--ink3)}
+  .privacy summary{cursor:pointer;font-weight:600;color:var(--ink2);list-style:none}
+  .privacy summary::-webkit-details-marker{display:none}
+  .privacy summary::after{content:' +';color:var(--brand);font-weight:800}
+  .privacy[open] summary::after{content:' –'}
+  .privacy p{margin:8px 0 0;padding:11px 12px;background:#f7f8fc;border-radius:10px;line-height:1.65}
+
+  /* ── 가게 정보 ─────────────────────────────────── */
+  .shop{margin:12px 16px 0;padding:4px 4px 0}
+  .shop h2{margin:14px 4px 10px;font-size:13px;font-weight:800;color:var(--ink2);letter-spacing:-.01em}
+  .shop-list{background:#fff;border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;box-shadow:var(--sh)}
+  .shop-row{display:flex;gap:12px;padding:13px 15px;font-size:12.5px;border-bottom:1px solid var(--line2)}
+  .shop-row:last-child{border-bottom:0}
+  .shop-row dt{flex:0 0 62px;margin:0;color:var(--ink3);font-weight:600}
+  .shop-row dd{margin:0;color:var(--ink2);font-weight:600}
+  .shop-row dd em{font-style:normal;color:var(--ink3);font-weight:500}
+  .foot{margin:20px 20px 0;text-align:center;font-size:10.5px;line-height:1.7;color:#a4abb9}
+  .foot b{color:#8b93a5;font-weight:700}
+
+  /* ── 하단 고정 바 ──────────────────────────────── */
+  .actionbar{position:fixed;left:0;right:0;bottom:0;z-index:40;
+    background:rgba(255,255,255,.92);border-top:1px solid var(--line);
+    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+    padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+  .bar-inner{max-width:560px;margin:0 auto;display:flex;align-items:center;gap:12px}
+  @media (min-width:720px){
+    /* PC에서는 화면 아래 띠 대신, 카드 폭에 맞춘 둥근 바로 보이게 */
+    .actionbar{background:transparent;border-top:0;padding:0 16px 20px;pointer-events:none}
+    .bar-inner{background:rgba(255,255,255,.96);border:1px solid var(--line);border-radius:20px;
+      pointer-events:auto;padding:10px 12px 10px 18px;box-shadow:0 16px 40px rgba(21,31,66,.16);
+      -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+  }
+  .bar-info{min-width:0;flex:1}
+  .bar-kicker{display:block;font-size:10.5px;font-weight:700;color:var(--ink3);letter-spacing:.02em}
+  .bar-text{display:block;margin-top:1px;font-size:13.5px;font-weight:800;letter-spacing:-.02em;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar-text small{font-weight:600;color:var(--ink3);font-size:11.5px;margin-left:5px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:14px;
+    font-weight:800;letter-spacing:-.01em;transition:transform .12s,box-shadow .15s,opacity .15s}
+  .btn:active{transform:scale(.98)}
+  .btn-primary{flex:0 0 auto;min-width:132px;padding:14px 18px;font-size:14.5px;color:#fff;
+    background:linear-gradient(135deg,var(--brand) 0%, #4f6ee9 100%);
+    box-shadow:0 10px 22px rgba(59,91,219,.3)}
+  .btn-primary[disabled]{opacity:.55;box-shadow:none;cursor:not-allowed}
+  .btn-primary.is-busy{opacity:.8;cursor:progress}
+
+  /* ── 완료 모달 ─────────────────────────────────── */
+  .modal{position:fixed;inset:0;z-index:80;display:none;align-items:flex-end;justify-content:center;
+    background:rgba(16,22,40,.42);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);padding:0}
+  .modal.is-open{display:flex;animation:fade .18s ease-out}
+  @media (min-width:720px){.modal{align-items:center;padding:24px}}
+  .done{width:100%;max-width:430px;background:#fff;border-radius:26px 26px 0 0;padding:26px 22px calc(22px + env(safe-area-inset-bottom));
+    animation:up .28s cubic-bezier(.2,.8,.3,1);max-height:92vh;overflow-y:auto}
+  @media (min-width:720px){.done{border-radius:26px;padding-bottom:24px}}
+  .done-ico{width:58px;height:58px;margin:0 auto 14px;border-radius:50%;display:grid;place-items:center;
+    background:linear-gradient(140deg,#e7f8f1,#d3f2e5);color:var(--ok);animation:pop .34s .08s backwards}
+  .done-ico svg{width:26px;height:26px}
+  .done h2{margin:0;text-align:center;font-size:19px;font-weight:800;letter-spacing:-.03em}
+  .done-sub{margin:6px 0 0;text-align:center;font-size:12.5px;color:var(--ink3);line-height:1.6}
+  .receipt{margin:18px 0 0;padding:14px 15px;background:#f8f9fd;border:1px solid var(--line2);border-radius:16px;
+    display:grid;grid-template-columns:74px 1fr;gap:9px 10px;font-size:12.5px}
+  .receipt dt{margin:0;color:var(--ink3);font-weight:600}
+  .receipt dd{margin:0;color:var(--ink2);font-weight:700;word-break:break-all}
+  .done-note{margin:14px 0 0;padding:11px 13px;border-radius:12px;background:#fffaf0;border:1px solid #f6e7c4;
+    font-size:11.5px;line-height:1.6;color:#7a6320}
+  .done-actions{display:flex;gap:9px;margin-top:18px}
+  .btn-ghost{flex:0 0 auto;padding:14px 16px;font-size:13.5px;background:#f2f4fa;color:var(--ink2);border-radius:14px;border:0;font-weight:700}
+  .btn-wide{flex:1;padding:14px 16px;font-size:14.5px;color:#fff;background:linear-gradient(135deg,var(--brand),#4f6ee9);
+    border-radius:14px;border:0;font-weight:800;box-shadow:0 10px 22px rgba(59,91,219,.28)}
+
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  @keyframes up{from{transform:translateY(24px);opacity:.6}to{transform:translateY(0);opacity:1}}
+  @keyframes pop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="demo-bar" id="demoBar" role="status">
+  <span class="demo-dot" aria-hidden="true"></span>
+  <span class="demo-text" id="demoText"><b>가상 데모 모드</b> · 실제 Apps Script URL을 연결하면 신청이 구글시트에 바로 저장됩니다</span>
+</div>
+
+<div class="shell">
+  <header class="topbar">
+    <div class="mark" aria-hidden="true">M</div>
+    <div class="brand-txt">
+      <p class="brand-name">모먼트 네일 스튜디오</p>
+      <p class="brand-sub">연남동 · 1:1 단독 케어</p>
+    </div>
+    <span class="chip-demo">가상 데모</span>
+  </header>
+
+  <section class="hero">
+    <span class="hero-kicker">예약 전화 없이, 30초</span>
+    <h1>손끝에 머무는<br><em>한 시간</em>의 여유</h1>
+    <p>매일 11:00–19:00 · 연중무휴 · 주차 1대</p>
+    <div class="hero-tags">
+      <span>#젤네일</span><span>#이달의아트</span><span>#손상없는케어</span>
+    </div>
+  </section>
+
+  <form id="bookingForm" novalidate>
+    <!-- 01 시술 -->
+    <section class="card" aria-labelledby="s1">
+      <div class="card-head">
+        <span class="step">01</span>
+        <h2 id="s1">시술 선택</h2>
+        <span class="hint">1개만 선택</span>
+      </div>
+      <div class="options" id="serviceList" role="radiogroup" aria-label="시술 선택"></div>
+      <p class="err" data-err="service" role="alert"></p>
+    </section>
+
+    <!-- 02 날짜 -->
+    <section class="card" aria-labelledby="s2">
+      <div class="card-head">
+        <span class="step">02</span>
+        <h2 id="s2">방문 날짜</h2>
+        <span class="hint">오늘부터 7일</span>
+      </div>
+      <div class="date-strip" id="dateList" role="radiogroup" aria-label="방문 날짜"></div>
+      <p class="date-note" id="dateNote"></p>
+    </section>
+
+    <!-- 03 시간 -->
+    <section class="card" aria-labelledby="s3">
+      <div class="card-head">
+        <span class="step">03</span>
+        <h2 id="s3">방문 시간</h2>
+        <span class="hint" id="timeHint">빈 시간만 선택 가능</span>
+      </div>
+      <div class="slots" id="slotList" role="radiogroup" aria-label="방문 시간"></div>
+      <p class="legend"><i aria-hidden="true"></i>이미 예약된 시간은 선택할 수 없습니다</p>
+      <p class="err" data-err="time" role="alert"></p>
+    </section>
+
+    <!-- 04 예약자 정보 -->
+    <section class="card" aria-labelledby="s4">
+      <div class="card-head">
+        <span class="step">04</span>
+        <h2 id="s4">예약자 정보</h2>
+      </div>
+
+      <div class="field">
+        <label for="name">이름 <span class="req">*</span></label>
+        <input class="input" id="name" name="name" type="text" autocomplete="name" placeholder="예: 김민지" maxlength="20" />
+        <p class="err" data-err="name" role="alert"></p>
+      </div>
+
+      <div class="field">
+        <label for="phone">연락처 <span class="req">*</span></label>
+        <input class="input" id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel"
+               placeholder="010-0000-0000" maxlength="13" />
+        <p class="err" data-err="phone" role="alert"></p>
+      </div>
+
+      <div class="field">
+        <label for="email">이메일 <span class="optional">선택</span></label>
+        <input class="input" id="email" name="email" type="email" autocomplete="email"
+               placeholder="확인 메일을 받으실 주소" maxlength="60" />
+        <p class="err" data-err="email" role="alert"></p>
+      </div>
+
+      <div class="field">
+        <label for="memo">요청사항 <span class="optional">선택</span></label>
+        <textarea id="memo" name="memo" maxlength="300"
+          placeholder="원하시는 컬러·디자인, 손톱 상태, 알레르기, 주차 필요 여부를 적어 주세요."></textarea>
+      </div>
+    </section>
+  </form>
+
+  <!-- 동의 -->
+  <section class="consent-box" aria-labelledby="s5">
+    <label class="consent">
+      <input type="checkbox" id="agree" />
+      <span class="box" aria-hidden="true">
+        <svg viewBox="0 0 12 12" fill="none"><path d="M2 6.2 4.6 8.8 10 3.4" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="c-text"><b>[필수]</b> 개인정보 수집·이용에 동의합니다.</span>
+    </label>
+    <details class="privacy">
+      <summary>수집 항목과 보관 기간 보기</summary>
+      <p>
+        수집 항목: 이름, 연락처, 이메일(선택), 요청사항<br />
+        수집·이용 목적: 예약 접수, 예약 확인 및 변경 안내<br />
+        보관 기간: 예약일로부터 6개월 후 파기 (관련 법령에 따라 보존이 필요한 경우 해당 기간)<br />
+        동의를 거부하실 수 있으며, 이 경우 예약 접수가 어렵습니다.
+      </p>
+    </details>
+    <p class="err" data-err="agree" role="alert"></p>
+  </section>
+
+  <!-- 가게 정보 -->
+  <section class="shop">
+    <h2>매장 안내</h2>
+    <dl class="shop-list">
+      <div class="shop-row"><dt>영업시간</dt><dd>매일 11:00 – 19:00 <em>(마지막 예약 18:00)</em></dd></div>
+      <div class="shop-row"><dt>주소</dt><dd>서울 마포구 연남로 00, 2층 <em>(가상 주소)</em></dd></div>
+      <div class="shop-row"><dt>주차</dt><dd>건물 뒤 1대 가능 <em>(예약 시 요청)</em></dd></div>
+      <div class="shop-row"><dt>문의</dt><dd>010-0000-0000 <em>(가상 번호)</em></dd></div>
+    </dl>
+  </section>
+
+  <footer class="foot">
+    <b>모먼트 네일 스튜디오</b> · 가상 브랜드 데모 페이지입니다.<br />
+    실제 상호·개인정보는 사용하지 않았습니다. · 제작: 예약 페이지 템플릿 v1.0
+  </footer>
+</div>
+
+<!-- 하단 고정 바 -->
+<div class="actionbar">
+  <div class="bar-inner">
+    <div class="bar-info">
+      <span class="bar-kicker">선택한 예약</span>
+      <span class="bar-text" id="barText">시술과 시간을 선택해 주세요</span>
+    </div>
+    <button type="submit" form="bookingForm" class="btn btn-primary" id="submitBtn">예약 신청</button>
+  </div>
+</div>
+
+<!-- 완료 -->
+<div class="modal" id="doneModal" role="dialog" aria-modal="true" aria-labelledby="doneTitle" aria-hidden="true">
+  <div class="done" role="document">
+    <div class="done-ico" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M4 12.5 9.5 18 20 6.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <h2 id="doneTitle">예약 신청이 접수되었습니다</h2>
+    <p class="done-sub">사장님이 확인 후 문자로 확정 안내를 드립니다.<br />확정 전까지는 예약이 확정된 것이 아닙니다.</p>
+
+    <dl class="receipt">
+      <dt>접수번호</dt><dd id="rNo">—</dd>
+      <dt>시술</dt><dd id="rService">—</dd>
+      <dt>일시</dt><dd id="rWhen">—</dd>
+      <dt>예약자</dt><dd id="rName">—</dd>
+      <dt>연락처</dt><dd id="rPhone">—</dd>
+      <dt id="rMemoDt" hidden>요청사항</dt><dd id="rMemo" hidden>—</dd>
+    </dl>
+
+    <p class="done-note" id="doneNote">지금은 <b>가상 데모 모드</b>입니다. 실제 Apps Script URL을 연결하면 이 신청이 구글시트에 한 줄로 저장되고 사장님께 메일이 갑니다.</p>
+
+    <div class="done-actions">
+      <button type="button" class="btn-ghost" id="againBtn">새 예약</button>
+      <button type="button" class="btn-wide" id="closeBtn">확인</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ══════════════════════════════════════════════════════════════
+     ① 설정 — 여기만 바꾸면 됩니다.
+     APPS_SCRIPT_URL 에 구글 Apps Script 웹앱 URL(.../exec)을 넣으면
+     그 순간부터 신청이 실제 구글시트로 저장됩니다.
+     비워두면 = 가상 데모 모드 (클릭·완료 화면까지만 동작)
+     ══════════════════════════════════════════════════════════════ */
+  var CONFIG = {
+    APPS_SCRIPT_URL: ''
+  };
+
+  var BRAND = '모먼트 네일 스튜디오';
+  var TYPE  = 'time'; // 시트 '유형' 열에 기록되는 값
+
+  /* 시술 목록 — 이름·설명·가격만 바꾸면 됩니다. */
+  var SERVICES = [
+    { id: 'gel',  name: '젤 네일',      desc: '원컬러 · 60분',        price: 35000, tag: '인기' },
+    { id: 'art',  name: '이달의 아트',  desc: '아트 2~3개 · 80분',    price: 55000, tag: '' },
+    { id: 'care', name: '케어 & 영양',  desc: '손톱 정리·영양 · 40분', price: 25000, tag: '' }
+  ];
+
+  /* 예약 가능 시간대 — 영업시간에 맞춰 수정하세요. */
+  var SLOTS = ['11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00'];
+
+  /* 데모 모드에서 '이미 예약된 시간'을 흉내 내는 값 (0 = 오늘, 6 = 6일 뒤)
+     실제 연결 모드에서는 이 값을 쓰지 않고 서버(doGet)에서 받아옵니다. */
+  var DEMO_BOOKED = {
+    0: ['13:00', '17:00'],
+    1: ['11:00', '15:00', '18:00'],
+    2: ['12:00'],
+    3: ['14:00', '16:00', '18:00'],
+    4: ['11:00'],
+    5: ['13:00', '16:00'],
+    6: []
+  };
+
+  var LIVE = CONFIG.APPS_SCRIPT_URL.length > 8;
+  var WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+
+  var state = {
+    service: null,
+    date: null,       // Date 객체 (자정 기준)
+    time: null,
+    booked: {},       // { '13:00': true }
+    busy: false
+  };
+  var reqSeq = 0;     // 늦게 도착한 응답을 버리기 위한 요청 번호
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ── 유틸 ─────────────────────────────────────────────────── */
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function md(d) { return (d.getMonth() + 1) + '/' + d.getDate(); }
+  function addDays(base, n) { var d = new Date(base.getTime()); d.setDate(d.getDate() + n); return d; }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function money(n) { return n.toLocaleString('ko-KR'); }
+  function todayIndex() {
+    var t = new Date(); t.setHours(0, 0, 0, 0);
+    return Math.round((state.date.getTime() - t.getTime()) / 86400000);
+  }
+
+  /* ── 날짜 목록 ────────────────────────────────────────────── */
+  var today = (function () { var d = new Date(); d.setHours(0, 0, 0, 0); return d; })();
+  state.date = today;
+
+  function renderDates() {
+    var html = '';
+    for (var i = 0; i < 7; i++) {
+      var d = addDays(today, i);
+      var on = ymd(d) === ymd(state.date);
+      var label = i === 0 ? '오늘' : (i === 1 ? '내일' : '');
+      html += '<button type="button" class="day' + (on ? ' is-on' : '') + '" data-ymd="' + ymd(d) + '"' +
+              ' role="radio" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + md(d) + ' ' + WEEK[d.getDay()] + '요일">' +
+              '<span class="dw">' + WEEK[d.getDay()] + '</span>' +
+              '<span class="dn">' + d.getDate() + '</span>' +
+              '<span class="dsub">' + (label || md(d).split('/')[0] + '월') + '</span>' +
+              '</button>';
+    }
+    $('dateList').innerHTML = html;
+    $('dateNote').textContent = md(state.date) + '(' + WEEK[state.date.getDay()] + ') ' +
+      (isToday(state.date) ? '오늘' : '') + ' 예약 가능한 시간을 확인합니다.';
+  }
+  function isToday(d) { return ymd(d) === ymd(today); }
+
+  /* ── 시간 목록 ────────────────────────────────────────────── */
+  function renderTimes() {
+    var html = '';
+    for (var i = 0; i < SLOTS.length; i++) {
+      var t = SLOTS[i];
+      var isBooked = !!state.booked[t];
+      var on = state.time === t && !isBooked;
+      html += '<button type="button" class="slot' + (on ? ' is-on' : '') + '" data-time="' + t + '"' +
+              (isBooked ? ' disabled aria-disabled="true"' : '') +
+              ' role="radio" aria-checked="' + (on ? 'true' : 'false') + '">' +
+              t + (isBooked ? '<span class="st">마감</span>' : '') +
+              '</button>';
+    }
+    $('slotList').innerHTML = html;
+  }
+
+  /* ── 예약된 시간 가져오기 ───────────────────────────────────
+     연결 모드에서는 Apps Script doGet 을 JSONP 로 호출합니다.
+     (script 태그 방식이라 CORS 제한이 없습니다)                     */
+  function loadBooked() {
+    var idx = todayIndex();
+    var key = ymd(state.date);
+
+    if (!LIVE) {
+      // 데모: 정해진 값 + 이번 데모에서 방금 신청한 시간
+      var list = (DEMO_BOOKED[idx] || []).slice();
+      state.booked = {};
+      for (var i = 0; i < list.length; i++) state.booked[list[i]] = true;
+      state.time = state.booked[state.time] ? null : state.time;
+      renderTimes();
+      return;
+    }
+
+    var seq = ++reqSeq;
+    var hint = $('timeHint');
+    hint.textContent = '가능한 시간 확인 중…';
+    hint.className = 'hint is-loading';
+    state.booked = {};
+    state.time = null;
+    renderTimes();
+
+    jsonp(CONFIG.APPS_SCRIPT_URL, { action: 'booked', type: TYPE, date: key }, 6000, function (err, data) {
+      if (seq !== reqSeq) return;   // 날짜를 빠르게 바꿨으면 늦게 온 응답은 버립니다
+      hint.className = 'hint';
+      if (err) {
+        hint.textContent = '확인 실패 · 전체 시간 표시';
+        showConnError();
+        renderTimes();
+        return;
+      }
+      var booked = (data && data.booked) || [];
+      state.booked = {};
+      for (var i = 0; i < booked.length; i++) state.booked[booked[i]] = true;
+      hint.textContent = '빈 시간만 선택 가능';
+      renderTimes();
+    });
+  }
+
+  /* 연결이 안 될 때 상단에 원인을 알려 줍니다 (배포 설정 실수 잡기용) */
+  function showConnError() {
+    var bar = $('demoBar');
+    if (!bar) return;
+    bar.className = 'demo-bar';
+    $('demoText').innerHTML = '<b>연결 확인 실패</b> · Apps Script 배포의 액세스 권한을 ‘모든 사용자’로 바꾸고 새 버전으로 다시 배포해 주세요';
+  }
+
+  /* JSONP 헬퍼 — doGet 이 callback(...) 형태로 응답합니다. */
+  function jsonp(url, params, timeout, cb) {
+    var name = '__cb' + Date.now() + Math.floor(Math.random() * 10000);
+    var script = document.createElement('script');
+    var done = false;
+    var timer = setTimeout(function () { finish(new Error('timeout')); }, timeout || 6000);
+
+    function clean() {
+      clearTimeout(timer);
+      try { delete window[name]; } catch (e) { window[name] = undefined; }
+      if (script.parentNode) script.parentNode.removeChild(script);
+    }
+    function finish(err, data) {
+      if (done) return;
+      done = true;
+      clean();
+      cb(err, data);
+    }
+    window[name] = function (data) { finish(null, data); };
+    script.onerror = function () { finish(new Error('network')); };
+
+    var q = 'callback=' + name;
+    for (var k in params) if (params.hasOwnProperty(k)) q += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(params[k]);
+    script.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + q;
+    document.body.appendChild(script);
+  }
+
+  /* ── 시술 선택 ────────────────────────────────────────────── */
+  function renderServices() {
+    var html = '';
+    for (var i = 0; i < SERVICES.length; i++) {
+      var s = SERVICES[i];
+      var on = state.service && state.service.id === s.id;
+      html += '<label class="opt' + (on ? ' is-on' : '') + '" data-id="' + s.id + '">' +
+'<input type="radio" name="service" value="' + s.id + '"' + (on ? ' checked' : '') + ' />' +
+'<span class="opt-ico" aria-hidden="true">' + ['💅', '🎨', '🌿'][i] + '</span>' +
+'<span class="opt-body"><span class="opt-name">' + esc(s.name) +
+(s.tag ? '<span class="tag-hot">' + esc(s.tag) + '</span>' : '') + '</span>' +
+'<span class="opt-desc">' + esc(s.desc) + '</span></span>' +
+'<span class="opt-price">' + money(s.price) + '원</span>' +
+'<span class="check" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none">' +
+'<path d="M2 6.2 4.6 8.8 10 3.4" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+'</label>';
+    }
+    $('serviceList').innerHTML = html;
+  }
+
+  /* ── 하단 바 ──────────────────────────────────────────────── */
+  function syncBar() {
+    var el = $('barText');
+    if (state.service && state.time) {
+      el.innerHTML = esc(state.service.name) + ' <small>' + md(state.date) + '(' + WEEK[state.date.getDay()] + ') ' + state.time + '</small>';
+      el.setAttribute('aria-label', state.service.name + ' ' + md(state.date) + ' ' + state.time);
+    } else if (state.service) {
+      el.textContent = state.service.name + ' · 시간을 선택해 주세요';
+    } else {
+      el.textContent = '시술과 시간을 선택해 주세요';
+    }
+  }
+
+  /* ── 오류 표시 ────────────────────────────────────────────── */
+  function setErr(key, msg) {
+    var el = document.querySelector('[data-err="' + key + '"]');
+    if (el) el.textContent = msg || '';
+  }
+  function markBad(el, bad) {
+    if (!el) return;
+    if (bad) el.classList.add('is-bad'); else el.classList.remove('is-bad');
+  }
+
+  /* ── 검증 ─────────────────────────────────────────────────── */
+  function validate() {
+    var ok = true;
+    var name = $('name').value.trim();
+    var phone = $('phone').value.replace(/[^0-9]/g, '');
+    var email = $('email').value.trim();
+
+    setErr('service', ''); setErr('time', ''); setErr('name', ''); setErr('phone', ''); setErr('email', ''); setErr('agree', '');
+
+    if (!state.service) { setErr('service', '시술을 하나 선택해 주세요.'); ok = false; }
+    if (!state.time) { setErr('time', '방문 시간을 선택해 주세요.'); ok = false; }
+
+    if (name.length < 2) { setErr('name', '이름을 2자 이상 입력해 주세요.'); markBad($('name'), true); ok = false; }
+    else markBad($('name'), false);
+
+    if (phone.length < 10) { setErr('phone', '연락처를 정확히 입력해 주세요. (예: 010-1234-5678)'); markBad($('phone'), true); ok = false; }
+    else markBad($('phone'), false);
+
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      setErr('email', '이메일 형식을 확인해 주세요.'); markBad($('email'), true); ok = false;
+    } else markBad($('email'), false);
+
+    if (!$('agree').checked) { setErr('agree', '개인정보 수집·이용에 동의해 주세요.'); ok = false; }
+
+    if (!ok) {
+      var first = document.querySelector('.err:not(:empty)');
+      if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    return ok;
+  }
+
+  /* ── 전송 ─────────────────────────────────────────────────── */
+  function makePayload() {
+    var service = state.service;
+    var now = new Date();
+    return {
+      type: TYPE,
+      brand: BRAND,
+      name: $('name').value.trim(),
+      phone: $('phone').value.replace(/[^0-9]/g, '').replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3'),
+      email: $('email').value.trim(),
+      date: ymd(state.date),
+      time: state.time,
+      item: service.name,
+      qty: 1,
+      price: service.price,
+      amount: service.price,
+      memo: $('memo').value.trim(),
+      submittedAt: now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) +
+                   ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes())
+    };
+  }
+
+  function sendToSheet(payload) {
+    /* Apps Script 웹앱은 CORS 헤더를 주지 않으므로 no-cors 로 보냅니다.
+       (전송은 정상 도달하고, 시트에 행이 추가됩니다. 응답 본문은 읽을 수 없습니다.) */
+    return fetch(CONFIG.APPS_SCRIPT_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+  }
+
+  function onSubmit(e) {
+    e.preventDefault();
+    if (state.busy) return;
+    if (!validate()) return;
+
+    var btn = $('submitBtn');
+    state.busy = true;
+    btn.disabled = true;
+    btn.classList.add('is-busy');
+    btn.textContent = LIVE ? '보내는 중…' : '접수 중…';
+
+    var payload = makePayload();
+
+    function ok() {
+      state.busy = false;
+      btn.disabled = false;
+      btn.classList.remove('is-busy');
+      btn.textContent = '예약 신청';
+      openDone(payload);
+      if (!LIVE) {
+        var idx = todayIndex();
+        DEMO_BOOKED[idx] = (DEMO_BOOKED[idx] || []).concat([payload.time]);
+      }
+      state.time = null;
+      state.booked[payload.time] = true;
+      renderTimes();
+      syncBar();
+    }
+    function fail() {
+      state.busy = false;
+      btn.disabled = false;
+      btn.classList.remove('is-busy');
+      btn.textContent = '다시 신청';
+      setErr('agree', '전송에 실패했습니다. 잠시 후 다시 시도하시거나 010-0000-0000으로 전화 주세요.');
+    }
+
+    if (!LIVE) {
+      setTimeout(ok, 650); // 데모: 저장 없이 완료 화면까지
+      return;
+    }
+    sendToSheet(payload).then(ok).catch(fail);
+  }
+
+  /* ── 완료 화면 ────────────────────────────────────────────── */
+  var lastFocus = null;
+
+  function openDone(p) {
+    var d = new Date(p.date + 'T00:00:00');
+    $('rNo').textContent = 'MN-' + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' +
+      String(Math.floor(Math.random() * 9000) + 1000);
+    $('rService').textContent = p.item + ' · ' + money(p.amount) + '원';
+    $('rWhen').textContent = md(d) + '(' + WEEK[d.getDay()] + ') ' + p.time;
+    $('rName').textContent = p.name;
+    $('rPhone').textContent = p.phone;
+    if (p.memo) {
+      $('rMemoDt').hidden = false;
+      $('rMemo').hidden = false;
+      $('rMemo').textContent = p.memo;
+    } else {
+      $('rMemoDt').hidden = true;
+      $('rMemo').hidden = true;
+    }
+    $('doneNote').innerHTML = LIVE
+      ? '신청 내용이 <b>구글시트에 저장</b>되고 사장님께 메일 알림이 발송되었습니다.<br />시트에서 직접 확인하실 수 있습니다.'
+      : '지금은 <b>가상 데모 모드</b>입니다. 실제 Apps Script URL을 연결하면 이 신청이 구글시트에 한 줄로 저장되고 사장님께 메일이 갑니다.';
+
+    lastFocus = document.activeElement;
+    var modal = $('doneModal');
+    modal.classList.add('is-open');
+    modal.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    $('closeBtn').focus();
+  }
+
+  function closeDone(reset) {
+    var modal = $('doneModal');
+    modal.classList.remove('is-open');
+    modal.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+    if (reset) {
+      $('bookingForm').reset();
+      state.service = null;
+      state.time = null;
+      renderServices();
+      renderTimes();
+      syncBar();
+      $('name').value = ''; $('phone').value = ''; $('email').value = ''; $('memo').value = '';
+      document.querySelectorAll('.err').forEach(function (e) { e.textContent = ''; });
+      document.querySelectorAll('.is-bad').forEach(function (e) { e.classList.remove('is-bad'); });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+
+  /* ── 이벤트 ───────────────────────────────────────────────── */
+  $('serviceList').addEventListener('click', function (e) {
+    var opt = e.target.closest ? e.target.closest('.opt') : null;
+    if (!opt) return;
+    var id = opt.getAttribute('data-id');
+    for (var i = 0; i < SERVICES.length; i++) if (SERVICES[i].id === id) state.service = SERVICES[i];
+    renderServices();
+    syncBar();
+    setErr('service', '');
+  });
+
+  $('dateList').addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('.day') : null;
+    if (!btn) return;
+    var parts = btn.getAttribute('data-ymd').split('-');
+    state.date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    state.time = null;
+    renderDates();
+    loadBooked();
+    syncBar();
+  });
+
+  $('slotList').addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('.slot') : null;
+    if (!btn || btn.disabled) return;
+    state.time = btn.getAttribute('data-time');
+    renderTimes();
+    syncBar();
+    setErr('time', '');
+  });
+
+  $('phone').addEventListener('input', function () {
+    var d = this.value.replace(/[^0-9]/g, '').slice(0, 11);
+    var out = d;
+    if (d.length > 7) {
+      out = d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6)
+                           : d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7);
+    } else if (d.length > 3) {
+      out = d.slice(0, 3) + '-' + d.slice(3);
+    }
+    this.value = out;
+  });
+
+  $('agree').addEventListener('change', function () { if (this.checked) setErr('agree', ''); });
+  $('bookingForm').addEventListener('submit', onSubmit);
+  $('closeBtn').addEventListener('click', function () { closeDone(false); });
+  $('againBtn').addEventListener('click', function () { closeDone(true); });
+  $('doneModal').addEventListener('click', function (e) { if (e.target === this) closeDone(false); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && $('doneModal').classList.contains('is-open')) closeDone(false);
+    if (e.key === 'Tab' && $('doneModal').classList.contains('is-open')) {
+      var f = $('doneModal').querySelectorAll('button, [href], input, [tabindex]:not([tabindex="-1"])');
+      if (!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+
+  /* ── 시작 ─────────────────────────────────────────────────── */
+  renderServices();
+  renderDates();
+  loadBooked();
+  syncBar();
+
+  if (LIVE) {
+    var bar = $('demoBar');
+    bar.className = 'demo-bar is-live';
+    $('demoText').innerHTML = '<b>실시간 접수 중</b> · 신청하면 구글시트에 저장되고 사장님께 알림이 갑니다';
+    var chip = document.querySelector('.chip-demo');
+    if (chip) { chip.textContent = '실시간'; chip.style.color = '#0a6b4b'; chip.style.background = '#e9f9f1'; chip.style.borderColor = '#c6eedd'; }
+  }
+
+  // 이 페이지가 데모임을 콘솔에서도 확인할 수 있게
+  if (window.console) console.info('[모먼트] ' + (LIVE ? '연결 모드' : '가상 데모 모드') + ' · ' + BRAND);
+})();
+</script>
+</body>
+</html>
